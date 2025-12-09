@@ -1,0 +1,77 @@
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+
+# ---- 1. Tiny sample "dataset" ----
+# In a real project, load from CSV (e.g., MovieLens, TMDB). [web:72][web:73]
+movies_data = [
+    {"movie_id": 1, "title": "The Matrix", "genres": "Action Sci-Fi"},
+    {"movie_id": 2, "title": "John Wick", "genres": "Action Thriller"},
+    {"movie_id": 3, "title": "Inception", "genres": "Action Sci-Fi Thriller"},
+    {"movie_id": 4, "title": "Interstellar", "genres": "Sci-Fi Drama"},
+    {"movie_id": 5, "title": "The Notebook", "genres": "Romance Drama"},
+    {"movie_id": 6, "title": "Avengers: Endgame", "genres": "Action Sci-Fi Superhero"},
+]
+
+df = pd.DataFrame(movies_data)
+
+
+# ---- 2. Build feature vectors from genres ----
+def build_tfidf_matrix(df):
+    # Combine text features if you have more (e.g., plot, cast, etc.). [web:72][web:73]
+    text_data = df["genres"].fillna("")
+    vectorizer = TfidfVectorizer(stop_words="english")
+    tfidf_matrix = vectorizer.fit_transform(text_data)
+    return tfidf_matrix, vectorizer
+
+
+tfidf_matrix, vectorizer = build_tfidf_matrix(df)
+
+# Precompute cosine similarity between all movies. [web:71][web:73]
+similarity_matrix = cosine_similarity(tfidf_matrix)
+
+
+# ---- 3. Recommendation function ----
+def recommend_movies(title, df, similarity_matrix, top_n=3):
+    # Normalize title matching
+    title = title.strip().lower()
+    titles_lower = df["title"].str.lower()
+
+    if title not in titles_lower.values:
+        raise ValueError(f"Movie '{title}' not found in database.")
+
+    idx = titles_lower[titles_lower == title].index[0]
+
+    # Get similarity scores for the chosen movie to all others
+    sim_scores = list(enumerate(similarity_matrix[idx]))
+    # Sort by similarity (high to low), skip the first one (same movie)
+    sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)[1 : top_n + 1]
+
+    recommended = []
+    for movie_idx, score in sim_scores:
+        recommended.append(
+            {
+                "title": df.iloc[movie_idx]["title"],
+                "genres": df.iloc[movie_idx]["genres"],
+                "similarity": round(float(score), 3),
+            }
+        )
+    return recommended
+
+
+# ---- 4. Simple CLI demo ----
+if __name__ == "__main__":
+    print("Available movies:")
+    for t in df["title"]:
+        print(" -", t)
+
+    user_title = input("\nEnter a movie you like exactly as above: ")
+
+    try:
+        recs = recommend_movies(user_title, df, similarity_matrix, top_n=3)
+        print(f"\nBecause you like '{user_title}', you might also enjoy:\n")
+        for r in recs:
+            print(f"{r['title']}  |  Genres: {r['genres']}  |  Similarity: {r['similarity']}")
+    except ValueError as e:
+        print(e)
